@@ -1,0 +1,4 @@
+{
+  "statement": "2026-12-24 isolated integration checks, Recovery 4a7169b3b6e85b1627fd7268e1eaf2ab276e3631\n842a1a9ea3e85ef828ba67b6fa94a2e8c61d03f7713184f44698bfabc6ba89ba  blob.tgz\n9f26ba6113bc6b21e736056059ac315031a3cce3991905264f3dc51b46dbbeed  recovery.tgz\n02ac47be895ff59e4e7170d11e28a57dff57f1d0190f5b5ce929ac8c96e02a20  doctor.tgz\nVerified 1073741827 synthetic bytes through encrypted file segments and SQLite restore. PostgreSQL pinned read after logical removal, rejection before evidence, independent archive verification and cleanup with zero remaining reservation passed. Disposable provider fixtures only.\n",
+  "signature": "hjlETMhWd3CE/PrhWVfQOxi1wPQ1dpgaEWXceiRsKm3Egg9BfM0tjsbFSJSubtacwhkumaWuCtBkXcPktYyuBw=="
+}
