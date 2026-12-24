@@ -39,7 +39,7 @@ def upload(s3, target, scope, blob):
     return key, result["VersionId"]
 
 
-def download(s3, target, scope, key, version):
+def download(s3, target, scope, key, version, limit=MAX + 2 * HEADER):
     locked(s3, target)
     require(key.startswith("backups/" + scope + "/") and version and version != "null")
     result = s3.get_object(
@@ -49,10 +49,7 @@ def download(s3, target, scope, key, version):
         ChecksumMode="ENABLED",
     )
     with contextlib.closing(result["Body"]) as stream:
-        require(
-            result["VersionId"] == version
-            and result["ContentLength"] <= MAX + 2 * HEADER
-        )
+        require(result["VersionId"] == version and 0 < result["ContentLength"] <= limit)
         blob = stream.read(result["ContentLength"] + 1)
     require(
         0 < len(blob) == result["ContentLength"]

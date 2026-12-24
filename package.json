@@ -42,7 +42,7 @@
     "test": "bun test tests",
     "check:package": "bun run typecheck && bun run build && bun test tests && absolute-changelog check"
   },
-  "version": "0.1.0",
+  "version": "0.2.0",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Stream encrypted Blob archive sets and verify independent full restore evidence before releasing source pins."
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.2.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Verify scoped encrypted database and file backups with independent restore evidence."
 				}
 			],

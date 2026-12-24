@@ -50,3 +50,11 @@ linux/stack.yaml is a CloudFormation reference for a dedicated recovery account 
 Only offer operator selection of retained, verified versions. A drill destroys its sandbox. For disaster recovery, require a separate reviewed restore into a fresh destination, reconcile later writes, test the restored application and obtain explicit approval before changing traffic. There is no in-place restore or continuous point-in-time recovery API.
 
 Run bun run check:package and PYTHONPATH=linux python tests/test_drill.py with local postgres:18 and mysql:8 images. Set EVIDENCE to a temporary file for both the Python run and bun test tests to test cross-runtime receipt verification. The fixture uses simulated S3 and disposable databases.
+
+## Streaming managed files in 0.2
+
+Run the Linux library functions in `linux/archive_set.py` under separate backup and restore principals. Coordinate the database snapshot and Blob pin under an application write fence or an independently consistent snapshot. Pass the exact pin inventory and a bounded byte iterator over pinned versions to `capture_set`. Persist its signed receipt and the pin together. Protect the database, index and every segment for the same retention window. The database archive retains the 1 GiB limit. Files support up to 64 GiB each, 10,000 files, 16,384 segments of at most 8 MiB and an 8 MiB index per set.
+
+Use `drill_set` on an isolated worker. It restores the database, verifies each signed encrypted segment by exact object version and checks complete file hashes. The default drill reads back disposable memory. For a staged restore pass a callback accepting version, offset and bytes and returning the SHA-256 of independently read-back staged bytes. Keep partial output isolated and discard it on failure. Never promote automatically.
+
+For Blob release use `verifyBlobRelease({plan,writerPublicKey,drillPublicKey},backup,drill,pinDigest)` with independent pinned keys and the catalog digest. Keep pins on any uncertainty. Only audited abandonment after proving workers stopped provides an alternate release path. The existing single-archive command cannot verify a set.

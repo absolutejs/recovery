@@ -102,6 +102,7 @@ def drill(plan, s3, target, backup, verification, identity, signer, image=None):
     body = backup["body"].encode()
     verification.verify(base64.b64decode(backup["signature"], validate=True), body)
     b = json.loads(body)
+    require("archiveSet" not in b and "pin" not in b)
     require(b["contract"] == 1 and b["scope"] == scope and b["kind"] == "backup")
     blob = download(s3, target, scope, b["key"], b["version"])
     require(digest(blob) == b["hash"] and len(blob) == b["bytes"])

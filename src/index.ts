@@ -61,6 +61,13 @@ function open(r: Receipt, key: Key, scope: string, kind: string, now: number) {
       /^[0-9a-f]{64}$/.test(value.hash) &&
       typeof value.hash === "string",
   );
+  if ("archiveSet" in value || "pin" in value)
+    check(
+      typeof value.archiveSet === "string" &&
+        /^[a-f0-9]{48}$/.test(value.archiveSet) &&
+        typeof value.pin === "string" &&
+        /^[a-f0-9]{64}$/.test(value.pin),
+    );
   return value;
 }
 export type Authority = {
@@ -128,7 +135,9 @@ export function createRecoveryAuthority(config: Authority) {
         tested = backup(evidence.tested),
         drill = open(evidence.drill, driller, scope, "drill", now);
       check(
-        drill.hash === sha(evidence.tested.body) &&
+        drill.pin === tested.pin &&
+          drill.archiveSet === tested.archiveSet &&
+          drill.hash === sha(evidence.tested.body) &&
           tested.at <= latest.at &&
           tested.at <= drill.at &&
           drill.at - tested.at < 26 * hour,
@@ -194,4 +203,36 @@ export function projectRecovery(
       };
     },
   };
+}
+
+/** Verify a completed independent restore of this exact file set. */
+export function verifyBlobRelease(
+  config: Omit<Authority, "read">,
+  backup: Receipt,
+  drill: Receipt,
+  pinDigest: string,
+) {
+  try {
+    const scope = binding(config.plan),
+      writer = createPublicKey(config.writerPublicKey),
+      reader = createPublicKey(config.drillPublicKey);
+    check(
+      writer.asymmetricKeyType === "ed25519" &&
+        reader.asymmetricKeyType === "ed25519" &&
+        !writer.equals(reader),
+    );
+    const now = Date.now(),
+      b = open(backup, writer, scope, "backup", now),
+      d = open(drill, reader, scope, "drill", now);
+    return (
+      typeof pinDigest === "string" &&
+      b.pin === pinDigest &&
+      d.pin === pinDigest &&
+      d.archiveSet === b.archiveSet &&
+      d.hash === sha(backup.body) &&
+      d.at >= b.at
+    );
+  } catch {
+    return false;
+  }
 }
