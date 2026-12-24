@@ -1,0 +1,16 @@
+{
+	"contract": 1,
+	"name": "@absolutejs/recovery",
+	"releases": [
+		{
+			"changes": [
+				{
+					"kind": "added",
+					"summary": "Verify scoped encrypted database and file backups with independent restore evidence."
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.1.0"
+		}
+	]
+}
