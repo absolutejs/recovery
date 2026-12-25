@@ -1,0 +1,12 @@
+[Unit]
+Description=Check the recovery broker for authorized work
+
+[Timer]
+OnBootSec=20s
+OnUnitInactiveSec=15s
+AccuracySec=1s
+RandomizedDelaySec=3s
+Unit=absolute-recovery.service
+
+[Install]
+WantedBy=timers.target

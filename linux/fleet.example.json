@@ -1,0 +1,35 @@
+{
+  "account": "123456789012",
+  "region": "us-east-1",
+  "zone": "us-east-1a",
+  "stack": "recovery-test",
+  "cidr": "10.20.0.0/24",
+  "prefixList": "pl-12345678",
+  "operator": "ops@example.com",
+  "host": "private.example.com",
+  "controlService": "com.amazonaws.vpce.us-east-1.vpce-svc-11111111111111111",
+  "sourceService": "com.amazonaws.vpce.us-east-1.vpce-svc-22222222222222222",
+  "images": {
+    "backup": {
+      "owner": "123456789012",
+      "id": "ami-00000000000000000",
+      "root": "/dev/xvda",
+      "type": "m6i.large",
+      "disk": 64
+    },
+    "restore": {
+      "owner": "123456789012",
+      "id": "ami-11111111111111111",
+      "root": "/dev/xvda",
+      "type": "m6i.large",
+      "disk": 64
+    },
+    "reconcile": {
+      "owner": "123456789012",
+      "id": "ami-22222222222222222",
+      "root": "/dev/xvda",
+      "type": "m6i.large",
+      "disk": 64
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import { managedRecovery, managedProject, type Plan } from "../src/index";
-import { recoverySchedule } from "../src/schedules";
+import { recoverySchedule, remoteRecoverySchedule } from "../src/schedules";
 import {
   createAgency,
   allowAllPolicy,
@@ -94,4 +94,32 @@ test("Queue admission and Agency complete only with the matching durable receipt
   await scheduler.tick();
   expect(jobs.size).toBe(1);
   expect([...jobs][0]).toMatch(/^[a-f0-9]{64}$/);
+
+  const events: string[] = [];
+  const { scheduler: remote, definition: remoteDef } = remoteRecoverySchedule({
+    ...options,
+    plan: { ...plan, revision: "2" },
+    fleet: "a".repeat(64),
+    store: {
+      ...createSyntheticScheduleStore({ synthetic: true }),
+      durable: true,
+    },
+    bridge: {
+      offer: async (t) => {
+        events.push(t.phase);
+      },
+      lookup: async () => "complete" as const,
+    },
+  });
+  expect(remoteDef.configuration).not.toBe(definition.configuration);
+  await remote.review({
+    action: "configure",
+    expected: 0,
+    actor: "admin",
+    evidence: "fixture",
+    definition: remoteDef,
+  });
+  now += remoteDef.every;
+  expect(await remote.tick()).toBe("completed");
+  expect(events).toEqual(["capture", "verify", "close"]);
 });

@@ -5,12 +5,22 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "Add private EC2 recovery workers with authenticated PostgreSQL dispatch, isolated key provisioning and reviewed rollout checks."
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.4.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "breaking",
-					"summary": "Require reviewed migration and add managed daily backups, independent exercises and verified retention.",
 					"migration": {
-						"manual": true,
-						"instruction": "Re-archive the complete inventory and establish a managed baseline. See README."
+						"instruction": "Re-archive the complete inventory and establish a managed baseline. See README.",
+						"manual": true
 					},
+					"summary": "Require reviewed migration and add managed daily backups, independent exercises and verified retention.",
 					"symbols": [
 						"managedRecovery",
 						"managedProject",

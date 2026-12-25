@@ -1,0 +1,506 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Dedicated AbsoluteJS recovery vault and monitors",
+  "Parameters": {
+    "WriterRole": {
+      "Type": "String"
+    },
+    "RestoreRole": {
+      "Type": "String"
+    },
+    "ReconcilerRole": {
+      "Type": "String"
+    },
+    "OperatorEmail": {
+      "Type": "String"
+    }
+  },
+  "Rules": {
+    "SeparateHosts": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "WriterRole"
+                  },
+                  {
+                    "Ref": "RestoreRole"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "Separate dedicated instance roles are required"
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "WriterRole"
+                  },
+                  {
+                    "Ref": "ReconcilerRole"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Equals": [
+                  {
+                    "Ref": "RestoreRole"
+                  },
+                  {
+                    "Ref": "ReconcilerRole"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "Resources": {
+    "Vault": {
+      "Type": "AWS::S3::Bucket",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "ObjectLockEnabled": true,
+        "ObjectLockConfiguration": {
+          "ObjectLockEnabled": "Enabled",
+          "Rule": {
+            "DefaultRetention": {
+              "Mode": "GOVERNANCE",
+              "Days": 30
+            }
+          }
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        },
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "IgnorePublicAcls": true,
+          "BlockPublicPolicy": true,
+          "RestrictPublicBuckets": true
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "Id": "Retire",
+              "Status": "Enabled",
+              "ExpirationInDays": 30,
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 1
+              },
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              }
+            },
+            {
+              "Id": "RemoveMarkers",
+              "Status": "Enabled",
+              "ExpiredObjectDeleteMarker": true
+            }
+          ]
+        }
+      }
+    },
+    "Guard": {
+      "Type": "AWS::S3::BucketPolicy",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "Bucket": {
+          "Ref": "Vault"
+        },
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:*",
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "Vault",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Sub": "${Vault.Arn}/*"
+                }
+              ],
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                },
+                "BoolIfExists": {
+                  "aws:PrincipalIsAWSService": "false"
+                }
+              }
+            },
+            {
+              "Effect": "Deny",
+              "Principal": "*",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${Vault.Arn}/*"
+              },
+              "Condition": {
+                "StringNotEquals": {
+                  "s3:if-none-match": "*"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "Alerts": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "Subscription": [
+          {
+            "Protocol": "email",
+            "Endpoint": {
+              "Ref": "OperatorEmail"
+            }
+          }
+        ]
+      }
+    },
+    "WriterAccess": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${AWS::StackName}-Writer"
+        },
+        "Roles": [
+          {
+            "Ref": "WriterRole"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetBucketVersioning",
+                "s3:GetBucketObjectLockConfiguration"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Vault",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "s3:PutObject",
+              "Resource": {
+                "Fn::Sub": "${Vault.Arn}/backups/*"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "cloudwatch:PutMetricData",
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "cloudwatch:namespace": "AbsoluteJS/Recovery"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "WriterFailure": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AbsoluteJS/Recovery",
+        "MetricName": "Failed",
+        "Dimensions": [
+          {
+            "Name": "Job",
+            "Value": "backup"
+          },
+          {
+            "Name": "Bucket",
+            "Value": {
+              "Ref": "Vault"
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Threshold": 0.5,
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "WriterMissing": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AbsoluteJS/Recovery",
+        "MetricName": "Healthy",
+        "Dimensions": [
+          {
+            "Name": "Job",
+            "Value": "backup"
+          },
+          {
+            "Name": "Bucket",
+            "Value": {
+              "Ref": "Vault"
+            }
+          }
+        ],
+        "Statistic": "Minimum",
+        "ComparisonOperator": "LessThanThreshold",
+        "Threshold": 0.5,
+        "Period": 3600,
+        "EvaluationPeriods": 2,
+        "TreatMissingData": "breaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "RestoreAccess": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${AWS::StackName}-Restore"
+        },
+        "Roles": [
+          {
+            "Ref": "RestoreRole"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetBucketVersioning",
+                "s3:GetBucketObjectLockConfiguration"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Vault",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "s3:GetObjectVersion",
+              "Resource": {
+                "Fn::Sub": "${Vault.Arn}/backups/*"
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "cloudwatch:PutMetricData",
+              "Resource": "*",
+              "Condition": {
+                "StringEquals": {
+                  "cloudwatch:namespace": "AbsoluteJS/Recovery"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "RestoreFailure": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AbsoluteJS/Recovery",
+        "MetricName": "Failed",
+        "Dimensions": [
+          {
+            "Name": "Job",
+            "Value": "restore"
+          },
+          {
+            "Name": "Bucket",
+            "Value": {
+              "Ref": "Vault"
+            }
+          }
+        ],
+        "Statistic": "Maximum",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Threshold": 0.5,
+        "Period": 300,
+        "EvaluationPeriods": 1,
+        "TreatMissingData": "notBreaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "RestoreMissing": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "Namespace": "AbsoluteJS/Recovery",
+        "MetricName": "Healthy",
+        "Dimensions": [
+          {
+            "Name": "Job",
+            "Value": "restore"
+          },
+          {
+            "Name": "Bucket",
+            "Value": {
+              "Ref": "Vault"
+            }
+          }
+        ],
+        "Statistic": "Minimum",
+        "ComparisonOperator": "LessThanThreshold",
+        "Threshold": 0.5,
+        "Period": 3600,
+        "EvaluationPeriods": 2,
+        "TreatMissingData": "breaching",
+        "AlarmActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ],
+        "OKActions": [
+          {
+            "Ref": "Alerts"
+          }
+        ]
+      }
+    },
+    "ReconciliationAccess": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyName": {
+          "Fn::Sub": "${AWS::StackName}-Reconciler"
+        },
+        "Roles": [
+          {
+            "Ref": "ReconcilerRole"
+          }
+        ],
+        "PolicyDocument": {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetBucketVersioning",
+                "s3:GetBucketObjectLockConfiguration"
+              ],
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Vault",
+                  "Arn"
+                ]
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": "s3:ListBucketVersions",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "Vault",
+                  "Arn"
+                ]
+              },
+              "Condition": {
+                "StringLike": {
+                  "s3:prefix": "backups/*"
+                }
+              }
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetObjectVersion",
+                "s3:GetObjectRetention"
+              ],
+              "Resource": {
+                "Fn::Sub": "${Vault.Arn}/backups/*"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "Outputs": {
+    "BucketName": {
+      "Value": {
+        "Ref": "Vault"
+      }
+    },
+    "AlertsArn": {
+      "Value": {
+        "Ref": "Alerts"
+      }
+    }
+  }
+}
