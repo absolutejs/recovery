@@ -1,0 +1,4 @@
+{
+  "statement": "npm latest ea0edd7daf7af94ed10bea22b6caca5395b903b5 tree 6f505e17f3fb9ff7ba7301a558e0e26897c27590 1.4.2+744846f84\na3126fc413e511f47ae45a3163f1daf922ca24c37a32b0da25aec2de7dd81bf5  recovery.tgz\n3d79c603f4d7ca237bbc7bab86d5c1efd97c2959a0f28b7875f89c2b467cd860  proof.json\n8f59ac84fffc34e217cfea048d72f484f1e95c47b8a0314a909511d39d30c61b  checks.log\n6bfac31fbcce7185e6add24065cfcaaa538c4c226ce350c87cf3af5ab291f8ec  public.pem\nrecovery.tgz RfDxJkeouXV+N+y5egEBCDIc1olcg2kxYDkU9O5OwRO0SQu+mXIYn6bSI97nI5gFKrV0HQQrwVZL6VDXaCZKBQ==\n",
+  "signature": "6TQppWstdnUnjZ16OO2xmJuMFTo7fkqHeBwD26KdK90tTLWUDfW4LfQmG6XQXXpasu8Nsxuj1LBTWp2rD0rmAg=="
+}
