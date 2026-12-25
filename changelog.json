@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "added",
+					"summary": "Stage isolated replacements and require reconciled, independently approved traffic and write release with reviewed rollback."
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.5.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "added",
 					"summary": "Add private EC2 recovery workers with authenticated PostgreSQL dispatch, isolated key provisioning and reviewed rollout checks."
 				}
 			],

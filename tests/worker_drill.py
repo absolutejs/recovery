@@ -221,7 +221,7 @@ with tempfile.TemporaryDirectory() as d:
         settings = {**cfg, "role": r, "fleet": fleet, "bucket": "fixture"}
         w = Worker(settings, private[r], transport)
         assert w.once(
-            lambda task, guard,r=r,settings=settings: perform(
+            lambda task, guard, r=r, settings=settings: perform(
                 task,
                 guard,
                 host,
@@ -234,6 +234,9 @@ with tempfile.TemporaryDirectory() as d:
         assert not w.once(lambda *_: None)
     c.attest(stamp(), review)
     c.evidence(recon)
+    from cutover_drill import drill
+
+    drill(c, d, vault, private["restore"]["identity"].encode(), ctx.workspace)
     try:
         service.handle(r, packets[-1])
     except psycopg.errors.UniqueViolation:

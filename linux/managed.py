@@ -434,9 +434,13 @@ class Controller:
         stage=None,
         historical=None,
         expected=None,
+        replacement=None,
     ):
         """Read-only isolated restore from an independent signed receipt, even after loss of the ledger."""
         b = proof(backup, self.writer, self.scope, "backup")
+        if replacement is not None:
+            require(not b["legacy"] and stage is None)
+            replacement.begin()
         job = b["job"]
         self.require_access("archive", job)
         require(2 <= b["segments"] <= MAX_PARTS + 2)
@@ -500,16 +504,24 @@ class Controller:
                     recover(f, meta["size"], meta["sha"])
                 require(file_hash(path) == meta["sha"])
                 restore(self.plan["engine"], meta["db"], path, image, capacity)
+                if replacement is not None:
+                    self.require_access("stage", job)
+                    replacement.load(self.plan["engine"], path, meta["db"], meta["sha"])
                 path.unlink()
                 for f in inv["files"]:
                     require(f["size"] <= workspace[1])
                     with path.open("xb") as out:
                         recover(out, f["size"], f["sha256"])
                     require(file_hash(path) == f["sha256"])
+                    if replacement is not None:
+                        self.require_access("stage", job)
+                        replacement.file(f, path)
                     if stage:
                         require(stage(f["version"], path) == f["sha256"])
                     path.unlink()
         require(pos == len(refs))
+        if replacement is not None:
+            return replacement.finish()
 
     def close(self, job, reconciler, release):
         rev, s = self.load("close")

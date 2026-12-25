@@ -6,6 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from mysql8 import check_mysql, mysql
+from replacement import load_mysql, load_pg
 from stream import restore, scratch, snapshot
 from test_drill import fixture, psycopg, run, wait
 
@@ -61,6 +62,14 @@ with tempfile.TemporaryDirectory() as d:
             "fixture", lambda *a, **kw: run(cmd + list(a), **kw), output=p, limit=limit
         )
         check_mysql(inv, p, image, capacity=limit)
+
+        def execute(*args, **kw):
+            return run(["docker", "exec", "-i", name, *args], **kw)
+
+        execute("mysql", "-e", "CREATE DATABASE replacement")
+        execute("mysql", "-e", "RENAME TABLE fixture.t TO replacement.t")
+        load_mysql(execute, p, inv)
+        print("MySQL replacement verified")
         print("MySQL scratch verified")
     pwd = secrets.token_hex(20)
     with (
@@ -93,4 +102,8 @@ with tempfile.TemporaryDirectory() as d:
                 time.sleep(1)
         inv = snapshot("postgres", pg, p, limit)
         restore("postgres", inv, p, image, limit)
+        with psycopg.connect(**pg, autocommit=True) as db:
+            db.execute("CREATE DATABASE replacement")
+        load_pg({**pg, "dbname": "replacement"}, p, inv)
+        print("PostgreSQL replacement verified")
         print("PostgreSQL scratch verified")
