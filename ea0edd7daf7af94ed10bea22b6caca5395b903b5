@@ -1,0 +1,4 @@
+{
+  "statement": "npm latest @absolutejs/recovery@0.4.0 commit ea0edd7daf7af94ed10bea22b6caca5395b903b5 tree 6f505e17f3fb9ff7ba7301a558e0e26897c27590 signed build ea0edd7daf7af94ed10bea22b6caca5395b903b5\nnpm integrity sha512-I8yTJScOgKPGNvjFS38tNnsS6hlmrgh0d1ydrCWVKvdZ76f1uN8MCA+CcS58OcdrIMaJDOMUIFeEuINza9EJiA==\na3126fc413e511f47ae45a3163f1daf922ca24c37a32b0da25aec2de7dd81bf5  recovery.tgz\n3d79c603f4d7ca237bbc7bab86d5c1efd97c2959a0f28b7875f89c2b467cd860  proof.json\n8f59ac84fffc34e217cfea048d72f484f1e95c47b8a0314a909511d39d30c61b  checks.log\n6bfac31fbcce7185e6add24065cfcaaa538c4c226ce350c87cf3af5ab291f8ec  public.pem\nrecovery.tgz RfDxJkeouXV+N+y5egEBCDIc1olcg2kxYDkU9O5OwRO0SQu+mXIYn6bSI97nI5gFKrV0HQQrwVZL6VDXaCZKBQ==\n",
+  "signature": "XCxPrMiMgGzjUO7vzAScrZyWVrtJFKuYhsQADZO+xvbs0pJX0r5yp0Q2tBx3C1OfVPQcsUelDucMYYX0oCT5BQ=="
+}
