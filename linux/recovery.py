@@ -9,7 +9,7 @@ import resource
 import secrets
 import subprocess
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 import psycopg
@@ -39,7 +39,8 @@ def run(command, *, data=None, timeout=300, env=None, **kwargs):
     return subprocess.run(
         command,
         input=data,
-        capture_output=True,
+        stdout=kwargs.pop("stdout", subprocess.PIPE),
+        stderr=subprocess.PIPE,
         timeout=timeout,
         check=True,
         env={"PATH": os.environ["PATH"], "LANG": "C.UTF-8", **(env or {})},
@@ -98,7 +99,7 @@ def inventory(query):
     }
 
 
-def postgres(pg):
+def postgres(pg, *, output=None, limit=MAX):
     # Keep one exported snapshot open for both the dump and the inventory.
     with psycopg.connect(**pg, connect_timeout=15) as conn:
         conn.execute("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -110,7 +111,7 @@ def postgres(pg):
         expected = inventory(lambda q: conn.execute(q).fetchone()[0])
         env = {"PG" + k.upper(): str(v) for k, v in pg.items()}
         env["PGDATABASE"] = env.pop("PGDBNAME")
-        with memory() as dump:
+        with memory() if output is None else open(output, "x+b") as dump:
             run(
                 [
                     "/usr/lib/postgresql/18/bin/pg_dump",
@@ -127,11 +128,12 @@ def postgres(pg):
                 env=env,
                 timeout=600,
                 preexec_fn=lambda: resource.setrlimit(
-                    resource.RLIMIT_FSIZE, (MAX, MAX)
+                    resource.RLIMIT_FSIZE, (limit, limit)
                 ),
             )
             dump.seek(0)
-            payload = dump.read(MAX + 1)
+            payload = dump.read(MAX + 1 if output is None else 5)
+            require(os.fstat(dump.fileno()).st_size <= limit)
     require(payload.startswith(b"PGDMP") and len(payload) <= MAX)
     return expected, payload
 
@@ -199,7 +201,7 @@ def unpack(blob, identity, verify_key, binding, *, earliest, now):
     return expected, chunks
 
 
-def check_postgres(expected, payload, image):
+def check_postgres(expected, payload, image, *, capacity=1536 * 1024**2):
     require(re.fullmatch(r"(?:[\w./:-]+@)?sha256:[a-f0-9]{64}", image))
     name = "recovery-drill-" + secrets.token_hex(10)
     marker = (
@@ -230,13 +232,13 @@ def check_postgres(expected, payload, image):
             "--pull=never",
             "--network=none",
             "--read-only",
-            "--memory=2g",
-            "--memory-swap=2g",
+            f"--memory={capacity + 512 * 1024**2}",
+            f"--memory-swap={capacity + 512 * 1024**2}",
             "--cpus=2",
             "--pids-limit=128",
             "--security-opt=no-new-privileges",
             "--log-driver=none",
-            "--tmpfs=/var/lib/postgresql:rw,nosuid,nodev,size=1536m",
+            f"--tmpfs=/var/lib/postgresql:rw,nosuid,nodev,size={capacity}",
             "--tmpfs=/var/run/postgresql:rw,nosuid,nodev,size=16m",
             "--tmpfs=/tmp:rw,nosuid,nodev,noexec,size=1024m",
             "--name",
@@ -261,16 +263,19 @@ def check_postgres(expected, payload, image):
             time.sleep(1)
         else:
             raise RuntimeError("sandbox not ready")
-        inside(
-            "pg_restore",
-            "--exit-on-error",
-            "--single-transaction",
-            "--no-owner",
-            "--no-privileges",
-            "--dbname=postgres",
-            data=payload,
-            timeout=600,
-        )
+        with (
+            open(payload, "rb") if isinstance(payload, Path) else nullcontext()
+        ) as stream:
+            inside(
+                "pg_restore",
+                "--exit-on-error",
+                "--single-transaction",
+                "--no-owner",
+                "--no-privileges",
+                "--dbname=postgres",
+                **({"stdin": stream} if stream else {"data": payload}),
+                timeout=600,
+            )
 
         def query(q):
             raw = inside(

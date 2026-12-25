@@ -5,6 +5,8 @@ Parameters:
     Type: String
   RestoreRole:
     Type: String
+  ReconcilerRole:
+    Type: String
   OperatorEmail:
     Type: String
 Rules:
@@ -12,6 +14,8 @@ Rules:
     Assertions:
       - Assert: !Not [!Equals [!Ref WriterRole, !Ref RestoreRole]]
         AssertDescription: Separate dedicated instance roles are required
+      - Assert: !Not [!Equals [!Ref WriterRole, !Ref ReconcilerRole]]
+      - Assert: !Not [!Equals [!Ref RestoreRole, !Ref ReconcilerRole]]
 Resources:
   Vault:
     Type: AWS::S3::Bucket
@@ -175,6 +179,25 @@ Resources:
       TreatMissingData: breaching
       AlarmActions: [!Ref Alerts]
       OKActions: [!Ref Alerts]
+  ReconciliationAccess:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub '${AWS::StackName}-Reconciler'
+      Roles: [!Ref ReconcilerRole]
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action: [s3:GetBucketVersioning, s3:GetBucketObjectLockConfiguration]
+            Resource: !GetAtt Vault.Arn
+          - Effect: Allow
+            Action: s3:ListBucketVersions
+            Resource: !GetAtt Vault.Arn
+            Condition:
+              StringLike: {'s3:prefix': 'backups/*'}
+          - Effect: Allow
+            Action: [s3:GetObjectVersion, s3:GetObjectRetention]
+            Resource: !Sub '${Vault.Arn}/backups/*'
 Outputs:
   BucketName:
     Value: !Ref Vault

@@ -1,6 +1,7 @@
 """Run under a tenant-scoped worker. The host owns scheduling and durable receipt commits."""
 
 import base64
+import hashlib
 import json
 import re
 import sqlite3
@@ -135,7 +136,12 @@ def sqlite_inventory(db):
         db.execute("pragma integrity_check").fetchall() == [("ok",)]
         and db.execute("pragma foreign_key_check").fetchone() is None
     )
-    return digest("\n".join(db.iterdump()).encode())
+    h = hashlib.sha256()
+    for i, line in enumerate(db.iterdump()):
+        if i:
+            h.update(b"\n")
+        h.update(line.encode())
+    return h.hexdigest()
 
 
 def sqlite(path):

@@ -5,6 +5,25 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"summary": "Require reviewed migration and add managed daily backups, independent exercises and verified retention.",
+					"migration": {
+						"manual": true,
+						"instruction": "Re-archive the complete inventory and establish a managed baseline. See README."
+					},
+					"symbols": [
+						"managedRecovery",
+						"managedProject",
+						"createRecoveryAuthority"
+					]
+				}
+			],
+			"date": "2026-12-24",
+			"version": "0.3.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Stream encrypted Blob archive sets and verify independent full restore evidence before releasing source pins."
 				}

@@ -1,7 +1,9 @@
 """MySQL 8. Use a fenced InnoDB source. Verify a complete deterministic re-export."""
 
+import hashlib
 import os
 import re
+import resource
 import secrets
 import subprocess
 import time
@@ -10,7 +12,7 @@ from pathlib import Path
 from recovery import MAX, digest, require, run
 
 
-def mysql(database, execute):
+def mysql(database, execute, *, output=None, limit=MAX):
     require(re.fullmatch("[a-zA-Z0-9_]{1,64}", database))
 
     def query(sql):
@@ -32,7 +34,7 @@ def mysql(database, execute):
         +(SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema=database())""")
         == b"0"
     )
-    dump = execute(
+    args = (
         "mysqldump",
         "--single-transaction",
         "--no-tablespaces",
@@ -45,26 +47,48 @@ def mysql(database, execute):
         "--skip-lock-tables",
         database,
     )
+    if output is not None:
+        with open(output, "x+b") as f:
+            execute(
+                *args,
+                stdout=f,
+                preexec_fn=lambda: resource.setrlimit(
+                    resource.RLIMIT_FSIZE, (limit, limit)
+                ),
+                timeout=600,
+            )
+            require(0 < f.tell() <= limit)
+            f.seek(0)
+            require(b"CREATE TABLE" in f.read(1024**2))
+            f.seek(0)
+            return {
+                "sha256": hashlib.file_digest(f, "sha256").hexdigest(),
+                "database": database,
+            }, output
+    dump = execute(*args)
     require(0 < len(dump) <= MAX and b"CREATE TABLE" in dump)
     return {"sha256": digest(dump), "database": database}, dump
 
 
-def source(database, defaults):
+def source(database, defaults, *, output=None, limit=MAX):
     require(Path(defaults).is_absolute())
     return mysql(
         database,
-        lambda tool, *args: run(
+        lambda tool, *args, **kwargs: run(
             [
                 tool,
                 "--defaults-file=" + str(defaults),
                 "--ssl-mode=VERIFY_IDENTITY",
                 *args,
-            ]
+            ],
+            **kwargs,
         ),
+        output=output,
+        limit=limit,
     )
 
 
-def check_mysql(inventory, dump, image):
+def check_mysql(inventory, dump, image, *, capacity=2 * 1024**3):
     require(re.fullmatch(r"(?:[\w./:-]+@)?sha256:[a-f0-9]{64}", image))
     name = "recovery-drill-" + secrets.token_hex(10)
     password = secrets.token_hex(24)
@@ -104,9 +128,9 @@ def check_mysql(inventory, dump, image):
             "--security-opt=no-new-privileges",
             "--cpus=2",
             "--pids-limit=256",
-            "--memory=3g",
-            "--memory-swap=3g",
-            "--tmpfs=/var/lib/mysql:size=2g",
+            f"--memory={capacity + 1024**3}",
+            f"--memory-swap={capacity + 1024**3}",
+            f"--tmpfs=/var/lib/mysql:size={capacity}",
             "--tmpfs=/var/run/mysqld",
             "--tmpfs=/tmp",
             "--tmpfs=/var/lib/mysql-files",
@@ -134,6 +158,25 @@ def check_mysql(inventory, dump, image):
             time.sleep(1)
         else:
             raise RuntimeError("Isolated database unavailable")
+        if isinstance(dump, Path):
+            with open(dump, "rb") as f:
+                execute(
+                    "mysql",
+                    "--binary-mode",
+                    inventory["database"],
+                    stdin=f,
+                    timeout=600,
+                )
+            require(
+                mysql(
+                    inventory["database"],
+                    execute,
+                    output=dump.with_suffix(".verified"),
+                    limit=dump.stat().st_size,
+                )[0]
+                == inventory
+            )
+            return
         execute("mysql", "--binary-mode", inventory["database"], data=dump)
         require(mysql(inventory["database"], execute)[0] == inventory)
     finally:

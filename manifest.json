@@ -19,7 +19,7 @@
   },
   "integration": {
     "mode": "code-first",
-    "description": "Use createRecoveryAuthority with pinned verification keys and current host records. Run the Linux adapters in separate scoped workers."
+    "description": "Use managedRecovery and managedProject with pinned verification keys and current host records. Run the Linux adapters in separate scoped workers."
   },
   "settings": {
     "type": "object",

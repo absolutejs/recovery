@@ -236,3 +236,193 @@ export function verifyBlobRelease(
     return false;
   }
 }
+export type ManagedEvidence = {
+  scope: string;
+  revision: number;
+  backup: Receipt;
+  drill: Receipt;
+  exercise: Receipt;
+  exercised: Receipt;
+  offlineAt: number;
+  offlineDue: number;
+  retentionAt: number;
+};
+export type ManagedAuthority = Omit<Authority, "read"> & {
+  read: (scope: string, signal: AbortSignal) => Promise<ManagedEvidence>;
+};
+/** Read only the current controller's independently checked evidence. */
+export function managedRecovery(config: ManagedAuthority) {
+  const plan = { ...config.plan },
+    scope = binding(plan),
+    read = config.read;
+  const pins = {
+    plan,
+    writerPublicKey: config.writerPublicKey,
+    drillPublicKey: config.drillPublicKey,
+  };
+  const writer = createPublicKey(pins.writerPublicKey),
+    reader = createPublicKey(pins.drillPublicKey);
+  check(
+    writer.asymmetricKeyType === "ed25519" &&
+      reader.asymmetricKeyType === "ed25519" &&
+      !writer.equals(reader),
+  );
+  return {
+    scope,
+    async inspect(target: string) {
+      const base = {
+        kind: "recovery-readiness",
+        contract: 2,
+        package: "@absolutejs/recovery",
+        scope,
+      } as const;
+      const signal = AbortSignal.timeout(5000);
+      try {
+        check(target === plan.target);
+        const e = structuredClone(
+          await Promise.race([
+            read(scope, signal),
+            new Promise<never>((_, fail) =>
+              signal.addEventListener("abort", () => fail(Error()), {
+                once: true,
+              }),
+            ),
+          ]),
+        );
+        const now = Date.now();
+        check(
+          !signal.aborted &&
+            e.scope === scope &&
+            Number.isSafeInteger(e.revision) &&
+            e.revision > 0,
+        );
+        const b = open(e.backup, writer, scope, "backup", now),
+          d = open(e.drill, reader, scope, "drill", now),
+          x = open(e.exercise, reader, scope, "exercise", now),
+          prior = open(e.exercised, writer, scope, "backup", now);
+        for (const a of [b, prior])
+          check(
+            a.legacy === null &&
+              typeof a.job === "string" &&
+              /^[0-9a-f]{64}$/.test(a.job) &&
+              Number.isSafeInteger(a.segments) &&
+              a.segments > 1 &&
+              typeof a.pin === "string",
+          );
+        check(
+          verifyBlobRelease(pins, e.backup, e.drill, b.pin) &&
+            b.job === d.job &&
+            x.pin === prior.pin &&
+            x.archiveSet === prior.archiveSet &&
+            x.hash === sha(e.exercised.body) &&
+            prior.at <= b.at &&
+            prior.at <= x.at &&
+            x.at - prior.at < 26 * hour &&
+            x.job !== prior.job,
+        );
+        const { offlineAt, offlineDue, retentionAt } = e;
+        check(
+          [offlineAt, offlineDue, retentionAt].every(
+            (t) => Number.isSafeInteger(t) && t > 0,
+          ) &&
+            offlineAt <= now &&
+            offlineDue > offlineAt &&
+            offlineDue - offlineAt <= 2160 * hour &&
+            retentionAt >= Math.max(d.at, x.at) &&
+            retentionAt <= now,
+        );
+        const expiresAt = Math.min(
+          b.at + 26 * hour,
+          x.at + 192 * hour,
+          offlineDue,
+          retentionAt + 60000,
+        );
+        return {
+          ...base,
+          healthy: now < expiresAt,
+          observedAt: now,
+          backupAt: b.at,
+          drillAt: d.at,
+          exerciseAt: x.at,
+          offlineAt,
+          offlineDue,
+          retentionAt,
+          expiresAt,
+        };
+      } catch {
+        return {
+          ...base,
+          healthy: false,
+          observedAt: Date.now(),
+          expiresAt: 0,
+        };
+      }
+    },
+  };
+}
+export function managedProject(
+  plans: ReadonlyArray<ReturnType<typeof managedRecovery>>,
+) {
+  const roster = plans.map(({ scope, inspect }) => ({ scope, inspect }));
+  const ids = roster.map((r) => r.scope).sort();
+  check(
+    ids.length > 0 && ids.length <= 128 && new Set(ids).size === ids.length,
+  );
+  const scope = sha(JSON.stringify(ids));
+  return {
+    scope,
+    async inspect(target: string) {
+      const base = {
+        kind: "recovery-readiness",
+        contract: 2,
+        package: "@absolutejs/recovery",
+        scope,
+      } as const;
+      try {
+        const reports = await Promise.all(
+          roster.map(async (r) => {
+            const report = await r.inspect(target);
+            check(
+              report.scope === r.scope &&
+                report.contract === 2 &&
+                report.healthy &&
+                "drillAt" in report,
+            );
+            return report;
+          }),
+        );
+        const oldest = (
+          k:
+            | "backupAt"
+            | "drillAt"
+            | "exerciseAt"
+            | "offlineAt"
+            | "offlineDue"
+            | "retentionAt"
+            | "expiresAt",
+        ) => Math.min(...reports.map((r) => r[k]));
+        const observedAt = Date.now(),
+          expiresAt = oldest("expiresAt");
+        return {
+          ...base,
+          observedAt,
+          healthy: observedAt < expiresAt,
+          expiresAt,
+          backupAt: oldest("backupAt"),
+          drillAt: oldest("drillAt"),
+          exerciseAt: oldest("exerciseAt"),
+          offlineAt: oldest("offlineAt"),
+          offlineDue: oldest("offlineDue"),
+          retentionAt: oldest("retentionAt"),
+        };
+      } catch {
+        return {
+          ...base,
+          healthy: false,
+          observedAt: Date.now(),
+          expiresAt: 0,
+        };
+      }
+    },
+  };
+}

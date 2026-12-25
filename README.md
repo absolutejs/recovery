@@ -2,9 +2,62 @@
 
 Use a separate recovery account and isolated Linux workers to protect managed resources. The package supplies encrypted capture, exact version restore drills, signed receipts and a Bun verifier. The platform supplies verified enrollment, storage credentials, a durable scheduler, an authoritative receipt ledger and operator controls. No job activates restored data.
 
-## Enrollment
+## Plan identity
 
 Assign one immutable plan per database and its registered files. Tenant, project, environment, target, revision, engine and vault are opaque ASCII IDs. Use a distinct revision per database, covering source identity, approved file registry, trust roots and retention policy. Rotate it whenever the binding changes. Vault is AWS account ID followed by a slash and the exact bucket. Never accept plan fields, source connections, credential paths, Docker images, file loaders or signing keys from a workload.
+
+## Managed recovery in 0.3
+
+Install Queue 0.16.2 for the schedules entry point. Configure a live Agency client and durable Queue schedule store. Keep all credentials and authority callbacks server-side. Never accept a plan, approval, scratch location, signing key or storage client from the workload.
+
+```ts
+import { managedRecovery, managedProject } from "@absolutejs/recovery"
+import { recoverySchedule } from "@absolutejs/recovery/schedules"
+const authority = managedRecovery({
+  plan, writerPublicKey, drillPublicKey,
+  read: (scope, signal) => controlPlane.currentEvidence(scope, signal)
+})
+const recoveryAuthority = managedProject([authority])
+for (const kind of ["daily", "weekly"] as const) {
+  const { scheduler, definition } = recoverySchedule({
+    plan, kind, agency, store, authorize, verifyReview,
+    run: (work, dispatch) => workers.run(work, dispatch),
+    lookup: work => workers.lookup(work)
+  })
+  await host.installOrResume(scheduler, definition)
+}
+```
+
+The host installs each definition once through revision-checked Queue review, then runs Queue's supervisor. Stagger the weekly task after the daily drill. Bind worker messages to the authenticated occurrence, propagate abort and recheck dispatch.authorize before sensitive phases. Return only after completion. Map lookup to Controller.lookup(job). If a result is uncertain, review both the Queue and Agency records before resuming. This package does not run an unattended daemon on import.
+
+### Control plane and migration
+
+Install linux/ledger.py DDL in an independent PostgreSQL database. Restrict the tables to the controller, protect backups against rollback and forbid changes to history. Alternative Ledger implementations must atomically compare the expected revision, update the head and append the event with any staged part, accepted version or content removal. Keep operation fences permanently. Use a separate scoped database principal or service per trust boundary. Do not use restored workload state as control-plane evidence.
+
+Use linux/managed.py Controller with independent Ed25519 public keys. Its authorize(scope,action,job) callback checks live host permission, including inspection where job is None. The verify callback independently verifies the inventory, active fence, historical proof, stopped worker, reviewed outcome, pin closure or offline exercise as requested. Require current operator permission and exact actor, reason and evidence references. Store no secrets in review fields.
+
+1. Stop old workers. Verify all retained objects and receipts independently. Call enroll once with the complete list of migration.reference values and review evidence. Include a verified empty roster for a new plan. Quarantine discrepancies and keep activation blocked. Rotate the plan revision when identity, policy or keys change.
+2. For every retained single archive and file set, use historical_drill with the original plan, vault and trusted keys. Run prepare_history with an authorized read-only source, then publish and drill with that historical verifier. The new encrypted set wraps original signed receipts and exact encrypted versions. Preserve original objects, decryption keys and verification keys. Keep current and historic keys isolated. Never skip a failed entry. Back up signed root receipts independently of the ledger.
+3. Establish a new daily baseline, weekly exercise and operator-attested offline exercise before enabling protection. Contract 1 evidence cannot establish managed readiness.
+
+### Daily execution
+
+- Run prepare with the exact Queue job and due time, a context manager holding a verified write fence, Blob pin and read callbacks, database source, two distinct age recipients, signing key and workspace. Use ledger.postgres_fence on the same control database and resource for every participant. Hold writer=True across every coordinated database and Blob change. The exclusive lock covers the snapshot and pin. It cannot constrain writers that bypass the protocol. Use a stronger host freeze where needed.
+- The workspace tuple contains an absolute private encrypted scratch directory, a positive database or individual file byte limit up to 64 GiB, and a trusted attestation callback. Verify encryption, available space and a hard filesystem quota externally. Budget for temporary copies, MySQL re-export and SQLite journaling. Clean abandoned workspaces after proving worker exit. Configure explicit restore capacity in bytes for disposable database guests. PostgreSQL and MySQL guests use bounded tmpfs and need enough memory for expanded tables and indexes. Use the PostgreSQL connection dictionary, MySQL database and defaults-file pair, or SQLite path described below. Keep SQLite rows individually bounded.
+- Persist 8 MiB encrypted segments in durable staging. Bound each set to 16,384 data segments and 8 MiB per index. Provision control-plane capacity for encrypted payloads, WAL, audit history and concurrent tenants. Staging contents are cleared after publication or reviewed abandonment. The reference rewrites a per-scope JSON head, so benchmark large inventories and use normalized storage where necessary.
+- Run publish with a write-only S3 client and a separate reconciliation service. Use separate roles and process boundaries. Expose scoped lookup calls over authenticated RPC, never give the writer reconciliation credentials. Scope the reconciler session to the exact keys. Use single-attempt SDK settings, bounded deadlines and thread-safe clients. Check immutable versions, checksums and governance retention. Interrupted sends retain exact bytes. Only a reviewed resume with verified worker exit can continue. An authoritative empty version listing permits a conditional create. A matching existing version is reused. Conflicts, delete markers and incomplete reads block progress.
+- On the restore host run drill using the independent signing key and automated age identity. Run close with the reconciliation service and a host callback that independently verifies the backup and drill via verifyBlobRelease, performs audited Blob release and verifies closure by lookup. If closure committed before a crash, confirm that exact closure instead of repeating it. Require reviewed abandonment and proof of released or absent pins for interrupted preparation. Never activate a restored resource automatically.
+- Run drill with weekly=True under a separate weekly occurrence. Use check_archive on a separately retained receipt for emergency practice, including the offline age identity on an isolated operator machine. Attest that exercise through attest with independent evidence every 90 days or sooner. Never put the offline identity in automated jobs.
+
+### Monitoring and deployment
+
+Read Controller.evidence using the independent retention service and pass its result to managedRecovery. For large rosters perform checks continuously and serve only a complete report from the current ledger revision, invalidating it immediately on change or failure. The authority allows five seconds for reads. The retention scan must finish within one minute. Incomplete or overdue evidence fails closed. Use managedProject with the complete independently selected roster, Deploy 0.40 and Doctor 0.111. Enrolled migrations require the latest daily restore within 26 hours of capture, a successful weekly exercise within eight days, current version protection and a current offline review.
+
+Run heartbeat with authoritative expected scopes and a complete map of individual signed-evidence inspection reports for each bucket and role at least hourly. A missing member or unhealthy report fails the aggregate. The offline key warning starts seven days before expiry. Confirm the SNS subscription and test missed runs and alert routing before relying on it. The template adds a distinct ReconcilerRole. The normal lifecycle policy retains locked originals.
+
+## Legacy evidence and migration inputs
+
+The following formats and APIs remain available for historical verification and offline migration. Their limits apply to legacy archives.
 
 ```ts
 import { createRecoveryAuthority, projectRecovery } from "@absolutejs/recovery"
